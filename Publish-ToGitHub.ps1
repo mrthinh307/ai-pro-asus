@@ -1,9 +1,9 @@
-﻿<#
+<#
 .SYNOPSIS
     One-click GitHub repository creation, code push, and v1.0.0 Release upload for MyASUS Gemini Benefit Tool.
 #>
 param(
-    [string]$RepoName = "myasus-gemini-benefit-tool",
+    [string]$RepoName = "ai-pro-asus",
     [ValidateSet("public", "private")]
     [string]$Visibility = "public",
     [string]$ReleaseTag = "v1.0.0"
@@ -57,6 +57,10 @@ $remotes = git remote
 if ($remotes -notcontains "origin") {
     gh repo create $RepoName --$Visibility --source=. --remote=origin --description "Lightweight (~3.65 MB) standalone Windows desktop utility for MyASUS Gemini AI Pro eligibility check & benefit redemption (Zero VM / Zero MSIX repack)" --push
 } else {
+    $originUrl = git remote get-url origin
+    if ($originUrl -notmatch "[:/]$([regex]::Escape($ghUser))/$([regex]::Escape($RepoName))(\.git)?$") {
+        throw "Origin does not point to $ghUser/$RepoName. Update the remote before publishing."
+    }
     git push -u origin main
 }
 
@@ -66,7 +70,7 @@ if (Test-Path $zipFile) {
     Write-Host "[4/4] 正在发布 GitHub Release ($ReleaseTag) 并上传便携包 GeminiBenefitTool_Portable_x64.zip..." -ForegroundColor Cyan
     gh release view $ReleaseTag 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) {
-        $notes = "### Highlights`n- Standalone ~3.65 MB portable Windows x64 tool (GeminiBenefitTool.exe)`n- Zero VM, zero MSIX re-signing, direct WW gateway routing`n- Anonymous 0.5s Gemini_AI_Pro eligibility check & automatic per-SN model/metadata sync`n- 25-minute Windows DPAPI persistent MemberToken cache & 1s fail-fast HTTP 429 protection"
+        $notes = "### Highlights`n- Standalone ~3.65 MB portable Windows x64 tool (GeminiBenefitTool.exe)`n- Zero VM, zero MSIX re-signing, direct WW gateway routing`n- Anonymous 0.5s Gemini_AI_Pro eligibility check & automatic per-SN model/metadata sync`n- 5-minute Windows DPAPI persistent MemberToken cache & 1s fail-fast HTTP 429 protection"
         gh release create $ReleaseTag $zipFile --title "MyASUS Gemini AI Pro Standalone Tool $ReleaseTag" --notes $notes
     } else {
         gh release upload $ReleaseTag $zipFile --clobber

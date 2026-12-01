@@ -1,12 +1,12 @@
 <Window x:Class="GeminiBenefitTool.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="MyASUS Gemini Pro 权益极速查询与兑换助手 (Standalone Portable v1.0)"
+        Title="MyASUS Gemini Pro Benefit Tool (Standalone Portable v1.0)"
         Width="1040" Height="760" MinWidth="920" MinHeight="680"
         WindowStartupLocation="CenterScreen"
         Background="#0B1120"
         Foreground="#F1F5F9"
-        FontFamily="Microsoft YaHei UI, Segoe UI">
+        FontFamily="Segoe UI">
     <Window.Resources>
         <Style x:Key="CardBorder" TargetType="Border">
             <Setter Property="Background" Value="#131C31"/>
@@ -114,18 +114,18 @@
             <DockPanel>
                 <StackPanel Orientation="Vertical">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="MyASUS Gemini AI Pro 独立绿色助手" FontSize="18" FontWeight="Bold" Foreground="#F8FAFC"/>
+                        <TextBlock Text="MyASUS Gemini AI Pro Benefit Tool" FontSize="18" FontWeight="Bold" Foreground="#F8FAFC"/>
                         <Border Background="#0C4A6E" CornerRadius="4" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="免虚拟机 · 免 MSIX 重签 · 真实 JWT Exp 同步" FontSize="11.5" Foreground="#7DD3FC"/>
+                            <TextBlock Text="Portable - JWT expiry" FontSize="11.5" Foreground="#7DD3FC"/>
                         </Border>
                     </StackPanel>
                     <TextBlock x:Name="EndpointHintText"
-                               Text="当前通信网关: https://asc-appservice-01.asus.com:8020/api"
+                               Text="Gateway: https://asc-appservice-01.asus.com:8020/api"
                                FontSize="12" Foreground="#94A3B8" Margin="0,4,0,0"/>
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
-                    <TextBlock Text="国际服区域:" VerticalAlignment="Center" Foreground="#CBD5E1" Margin="0,0,8,0" FontSize="12.5"/>
+                    <TextBlock Text="Region:" VerticalAlignment="Center" Foreground="#CBD5E1" Margin="0,0,8,0" FontSize="12.5"/>
                     <ComboBox x:Name="RegionCombo" Width="165" SelectedIndex="0" SelectionChanged="RegionCombo_SelectionChanged" VerticalContentAlignment="Center" Padding="8,4">
                         <ComboBoxItem Content="Japan (ja - WW)" Tag="ja"/>
                         <ComboBoxItem Content="USA (en-US - WW)" Tag="en-US"/>
@@ -148,9 +148,9 @@
             <Border Grid.Column="0" Style="{StaticResource CardBorder}">
                 <StackPanel>
                     <DockPanel Margin="0,0,0,10">
-                        <TextBlock Text="第一步 · 免登录秒查隐藏 Gemini Pro 资格" FontSize="15" FontWeight="Bold" Foreground="#38BDF8"/>
+                        <TextBlock Text="Step 1 - Check eligibility" FontSize="15" FontWeight="Bold" Foreground="#38BDF8"/>
                         <Border x:Name="EligibilityBadge" DockPanel.Dock="Right" Background="#1E293B" CornerRadius="5" Padding="9,3" HorizontalAlignment="Right">
-                            <TextBlock x:Name="EligibilityBadgeText" Text="待查询" FontSize="12" FontWeight="SemiBold" Foreground="#94A3B8"/>
+                            <TextBlock x:Name="EligibilityBadgeText" Text="Not checked" FontSize="12" FontWeight="SemiBold" Foreground="#94A3B8"/>
                         </Border>
                     </DockPanel>
 
@@ -161,22 +161,22 @@
                             <ColumnDefinition Width="0.85*"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="设备序列号 (SN，自动转大写):" FontSize="12" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                            <TextBlock Text="Serial number (SN, auto-uppercase):" FontSize="12" Foreground="#94A3B8" Margin="0,0,0,4"/>
                             <TextBox x:Name="SnTextBox" Style="{StaticResource FieldBox}" CharacterCasing="Upper" MaxLength="20" TextChanged="SnTextBox_TextChanged"/>
                         </StackPanel>
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="标准机型 (留空自动反查):" FontSize="12" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                            <TextBlock Text="Model (leave blank for lookup):" FontSize="12" Foreground="#94A3B8" Margin="0,0,0,4"/>
                             <TextBox x:Name="ModelTextBox" Style="{StaticResource FieldBox}" CharacterCasing="Upper"/>
                         </StackPanel>
                     </Grid>
 
                     <DockPanel Margin="0,2,0,8">
                         <Button x:Name="CheckEligibilityBtn"
-                                Content="① 免登录秒查隐藏权益 (零 429 风险)"
+                                Content="1. Check eligibility (no sign-in)"
                                 Style="{StaticResource PrimaryBtn}"
                                 Click="CheckEligibilityBtn_Click"/>
                         <TextBlock x:Name="ResolvedOwnerHint"
-                                   Text="关联机型/注册状态将在查询后自动同步"
+                                   Text="Model details appear after lookup"
                                    FontSize="11.5"
                                    Foreground="#94A3B8"
                                    VerticalAlignment="Center"
@@ -186,7 +186,7 @@
 
                     <Border Background="#0B1324" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="10,8">
                         <TextBlock x:Name="ActivitySummaryText"
-                                   Text="提示：ActivityList 接口无需登录华硕账号，输入合法序列号即可 0.5 秒核验是否具备 Gemini_AI_Pro 资格。"
+                                   Text="Enter your device serial number to check Gemini_AI_Pro eligibility. No ASUS sign-in is required."
                                    FontSize="12.2"
                                    Foreground="#CBD5E1"
                                    TextWrapping="Wrap"
@@ -199,24 +199,24 @@
             <Border Grid.Column="2" Style="{StaticResource CardBorder}">
                 <StackPanel>
                     <DockPanel Margin="0,0,0,10">
-                        <TextBlock Text="第二步 · 华硕账号与 Token 缓存池" FontSize="15" FontWeight="Bold" Foreground="#A78BFA"/>
+                        <TextBlock Text="Step 2 - ASUS account" FontSize="15" FontWeight="Bold" Foreground="#A78BFA"/>
                         <Border x:Name="TokenCacheBadge" DockPanel.Dock="Right" Background="#1E293B" CornerRadius="5" Padding="8,3" HorizontalAlignment="Right">
-                            <TextBlock x:Name="TokenCacheBadgeText" Text="Token: 未缓存" FontSize="11.5" Foreground="#94A3B8"/>
+                            <TextBlock x:Name="TokenCacheBadgeText" Text="Token: not cached" FontSize="11.5" Foreground="#94A3B8"/>
                         </Border>
                     </DockPanel>
 
                     <Border Background="#0B1324" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="11,9" Margin="0,0,0,10">
                         <StackPanel>
-                            <TextBlock x:Name="AccountStatusText" Text="当前账号: 未登录（仅在实际领取兑换时需登录）" FontSize="12.8" FontWeight="SemiBold" Foreground="#E2E8F0"/>
-                            <TextBlock x:Name="AccountSubText" Text="登录票据与 MemberToken 均通过本机 Windows DPAPI 加密落盘" FontSize="11.5" Foreground="#94A3B8" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="AccountStatusText" Text="Account: Not signed in (required only for redemption)" FontSize="12.8" FontWeight="SemiBold" Foreground="#E2E8F0"/>
+                            <TextBlock x:Name="AccountSubText" Text="Sign-in tickets and tokens are encrypted locally using Windows DPAPI" FontSize="11.5" Foreground="#94A3B8" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </Border>
 
                     <WrapPanel Margin="0,0,0,8">
-                        <Button x:Name="WebLoginBtn" Content="② 官方网页登录" Style="{StaticResource PrimaryBtn}" Click="WebLoginBtn_Click" Margin="0,0,8,6"/>
-                        <Button x:Name="ManualSessionBtn" Content="手动填入票据" Style="{StaticResource SecondaryBtn}" Click="ManualSessionBtn_Click" Margin="0,0,8,6"/>
-                        <Button x:Name="ClearTokenBtn" Content="清空 Token" Style="{StaticResource SecondaryBtn}" Click="ClearTokenBtn_Click" Margin="0,0,8,6"/>
-                        <Button x:Name="LogoutBtn" Content="注销" Style="{StaticResource SecondaryBtn}" Click="LogoutBtn_Click" Margin="0,0,0,6"/>
+                        <Button x:Name="WebLoginBtn" Content="2. Sign in to ASUS" Style="{StaticResource PrimaryBtn}" Click="WebLoginBtn_Click" Margin="0,0,8,6"/>
+                        <Button x:Name="ManualSessionBtn" Content="Enter ticket" Style="{StaticResource SecondaryBtn}" Click="ManualSessionBtn_Click" Margin="0,0,8,6"/>
+                        <Button x:Name="ClearTokenBtn" Content="Clear token" Style="{StaticResource SecondaryBtn}" Click="ClearTokenBtn_Click" Margin="0,0,8,6"/>
+                        <Button x:Name="LogoutBtn" Content="Sign out" Style="{StaticResource SecondaryBtn}" Click="LogoutBtn_Click" Margin="0,0,0,6"/>
                     </WrapPanel>
 
                     <!-- Collapsible Manual Ticket Input Panel -->
@@ -227,12 +227,12 @@
                                 <ColumnDefinition Width="8"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBox x:Name="ManualEmailBox" Grid.Column="0" Style="{StaticResource FieldBox}" Tag="Email" ToolTip="账号邮箱 (可选)"/>
-                            <TextBox x:Name="ManualCusIdBox" Grid.Column="2" Style="{StaticResource FieldBox}" Tag="CusID" ToolTip="账号 CusID (可选)"/>
+                            <TextBox x:Name="ManualEmailBox" Grid.Column="0" Style="{StaticResource FieldBox}" Tag="Email" ToolTip="Account email (optional)"/>
+                            <TextBox x:Name="ManualCusIdBox" Grid.Column="2" Style="{StaticResource FieldBox}" Tag="CusID" ToolTip="Account CusID (optional)"/>
                         </Grid>
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="保存票据" Style="{StaticResource SecondaryBtn}" Click="SaveManualSessionBtn_Click" Margin="8,0,0,0"/>
-                            <TextBox x:Name="ManualTicketBox" Style="{StaticResource FieldBox}" ToolTip="粘贴合法的 WW SSO Ticket 字符串"/>
+                            <Button DockPanel.Dock="Right" Content="Save ticket" Style="{StaticResource SecondaryBtn}" Click="SaveManualSessionBtn_Click" Margin="8,0,0,0"/>
+                            <TextBox x:Name="ManualTicketBox" Style="{StaticResource FieldBox}" ToolTip="Paste a valid WW SSO ticket"/>
                         </DockPanel>
                     </StackPanel>
                 </StackPanel>
@@ -243,11 +243,11 @@
         <Border Grid.Row="2" Style="{StaticResource CardBorder}" Margin="0,0,0,14">
             <StackPanel>
                 <DockPanel Margin="0,0,0,10">
-                    <TextBlock Text="第三步 · 提交校验码兑换并拉起 Google One 专属权益链接" FontSize="15" FontWeight="Bold" Foreground="#34D399"/>
+                    <TextBlock Text="Step 3 - Redeem your Google One offer" FontSize="15" FontWeight="Bold" Foreground="#34D399"/>
                     <CheckBox x:Name="AutoOpenBrowserCheck"
                               DockPanel.Dock="Right"
                               IsChecked="False"
-                              Content="获取链接后自动在默认浏览器打开"
+                              Content="Open the link automatically in the default browser"
                               Foreground="#CBD5E1"
                               FontSize="12"
                               VerticalAlignment="Center"
@@ -270,34 +270,34 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0">
-                        <TextBlock Text="机身 4 位校验码 (CN):" FontSize="12" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                        <TextBlock Text="Verification code (CN):" FontSize="12" Foreground="#94A3B8" Margin="0,0,0,4"/>
                         <TextBox x:Name="CnTextBox" Style="{StaticResource FieldBox}" CharacterCasing="Upper" MaxLength="8" TextChanged="CnTextBox_TextChanged"/>
                     </StackPanel>
 
                     <Button x:Name="RedeemBtn"
                             Grid.Column="2"
                             VerticalAlignment="Bottom"
-                            Content="③ 提交兑换"
+                            Content="3. Redeem"
                             Style="{StaticResource AccentGreenBtn}"
                             Click="RedeemBtn_Click"/>
 
                     <Button x:Name="AutoSnipeBtn"
                             Grid.Column="4"
                             VerticalAlignment="Bottom"
-                            Content="⚡ 自动蹲点 (:05/:35)"
+                            Content="⚡ Auto retry (:05/:35)"
                             Style="{StaticResource PrimaryBtn}"
-                            ToolTip="平时 0 请求静默等待，在网关每半小时 (:05 / :35) 及 5 分钟配额刷新边界自动抢取 Token 并完成兑换"
+                            ToolTip="Wait without requests outside token windows near :05 / :35, then fetch a token and retry redemption."
                             Click="AutoSnipeBtn_Click"/>
 
                     <StackPanel Grid.Column="6">
-                        <TextBlock Text="返回的专属兑换链接 (RedeemCode):" FontSize="12" Foreground="#94A3B8" Margin="0,0,0,4"/>
+                        <TextBlock Text="Redemption link (RedeemCode):" FontSize="12" Foreground="#94A3B8" Margin="0,0,0,4"/>
                         <TextBox x:Name="RedeemUrlBox" Style="{StaticResource FieldBox}" IsReadOnly="True" Foreground="#6EE7B7"/>
                     </StackPanel>
 
                     <Button x:Name="CopyUrlBtn"
                             Grid.Column="8"
                             VerticalAlignment="Bottom"
-                            Content="复制链接"
+                            Content="Copy link"
                             Style="{StaticResource SecondaryBtn}"
                             IsEnabled="False"
                             Click="CopyUrlBtn_Click"/>
@@ -305,7 +305,7 @@
                     <Button x:Name="OpenBrowserBtn"
                             Grid.Column="10"
                             VerticalAlignment="Bottom"
-                            Content="浏览器打开"
+                            Content="Open in browser"
                             Style="{StaticResource PrimaryBtn}"
                             IsEnabled="False"
                             Click="OpenBrowserBtn_Click"/>
@@ -321,8 +321,8 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
                 <DockPanel Grid.Row="0" Margin="0,0,0,8">
-                    <TextBlock Text="实时协议诊断日志 (单次快退防 429 锁死 · 自动脱敏)" FontSize="13" FontWeight="SemiBold" Foreground="#94A3B8"/>
-                    <Button DockPanel.Dock="Right" Content="清空日志" Style="{StaticResource SecondaryBtn}" Padding="10,3" FontSize="11.5" Click="ClearLogBtn_Click" HorizontalAlignment="Right"/>
+                    <TextBlock Text="Live diagnostic log" FontSize="13" FontWeight="SemiBold" Foreground="#94A3B8"/>
+                    <Button DockPanel.Dock="Right" Content="Clear log" Style="{StaticResource SecondaryBtn}" Padding="10,3" FontSize="11.5" Click="ClearLogBtn_Click" HorizontalAlignment="Right"/>
                 </DockPanel>
                 <TextBox x:Name="LogBox"
                          Grid.Row="1"
