@@ -22,11 +22,7 @@ No application installer, SDK, Visual Studio, or MyASUS installation is required
 3. Enter the verification code (CN) from the device label and click **Redeem**.
 4. Copy the returned Google One activation link or open it in your browser.
 
-Only **HTTP 429** enables automatic retry. The app honors `Retry-After` (seconds or HTTP date), waits at least 15, 30, 60, then 120 seconds on repeated limits, and adds up to 3 seconds of jitter. A longer server delay is never shortened. The cooldown survives Stop/Start within the running app; restarting the app clears it.
-
-Valid cached tokens are reused. Without a valid token, retries also wait for the configured :05/:35 windows; these are a client scheduling choice, not a guaranteed ASUS quota reset. Business responses such as `Result=2` / `RedeemState=3`, missing tokens, and other errors stop automatic retries for manual investigation. No retry is inferred merely from an `Exception=` log field.
-
-Click **Stop retry** to cancel a wait. An in-flight vendor API call cannot be cancelled, so the app waits for it to finish before allowing another loop. Only one normal app instance is allowed per Windows session, and manual redemption cannot overlap an active loop.
+When a redemption failure is logged with `Exception=`, including an empty value, the app enables **Auto retry (:05/:35)**. An active loop continues without starting a second loop. Without a valid token it waits for the configured token windows; with a valid token it retries approximately every 4.2 seconds. Click **Stop retry** to cancel. Successful redemption ends the loop. Server-side eligibility and quota restrictions still apply.
 
 ## Privacy and local files
 
@@ -49,17 +45,10 @@ Outputs:
 - `dist/GeminiBenefitTool/GeminiBenefitTool.exe`
 - `dist/GeminiBenefitTool_Portable_x64.zip`
 
-Offline HTTP guard and backoff regression checks can also be run after building the libraries:
-
-```powershell
-dotnet run --project tests/RateLimitTests -c Release
-powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests/Check-RetryLoop.ps1
-```
-
 Close an instance running from the output folder before rebuilding. Other installations are not terminated by the build script.
 
 ## Credits and license
 
-Based on [orval66666-source/myasus-gemini-benefit-tool](https://github.com/orval66666-source/myasus-gemini-benefit-tool). Original history and MIT copyright notices are preserved. This edition adds an English interface, HTTP 429 backoff with Retry-After support, and setup fixes.
+Based on [orval66666-source/myasus-gemini-benefit-tool](https://github.com/orval66666-source/myasus-gemini-benefit-tool). Original history and MIT copyright notices are preserved. This edition adds an English interface, automatic retry after redemption failure, and setup fixes.
 
 Project source is licensed under [MIT](LICENSE). ASUS and other third-party runtime libraries remain subject to their respective licenses. This is an unofficial project, not affiliated with ASUS or Google. Use it only with devices and accounts you are authorized to access.

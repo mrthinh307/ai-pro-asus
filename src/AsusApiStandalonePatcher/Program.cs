@@ -33,33 +33,6 @@ internal static class Program
         return 0;
     }
 
-    private static void AddResponseObserver(ModuleDefinition module, TypeDefinition runtime)
-    {
-        if (runtime.Fields.Any(f => f.Name == "ResponseObserver")) return;
-        var guard = runtime.Methods.Single(m => m.Name == "GuardHttpResponseBody");
-        var action = new TypeReference("System", "Action`2", module, GetMscorlib(module), false);
-        action.GenericParameters.Add(new GenericParameter("T1", action));
-        action.GenericParameters.Add(new GenericParameter("T2", action));
-        var observerType = new GenericInstanceType(action);
-        observerType.GenericArguments.Add(guard.Parameters[0].ParameterType);
-        observerType.GenericArguments.Add(module.TypeSystem.String);
-        var field = new FieldDefinition("ResponseObserver", FieldAttributes.Public | FieldAttributes.Static, observerType);
-        runtime.Fields.Add(field);
-        var invoke = new MethodReference("Invoke", module.TypeSystem.Void, observerType) { HasThis = true };
-        invoke.Parameters.Add(new ParameterDefinition(action.GenericParameters[0]));
-        invoke.Parameters.Add(new ParameterDefinition(action.GenericParameters[1]));
-        guard.Body.SimplifyMacros();
-        var il = guard.Body.GetILProcessor();
-        var first = guard.Body.Instructions[0];
-        foreach (var instruction in new[] {
-            il.Create(OpCodes.Ldsfld, field), il.Create(OpCodes.Brfalse, first),
-            il.Create(OpCodes.Ldsfld, field), il.Create(OpCodes.Ldarg_0),
-            il.Create(OpCodes.Ldarg_1), il.Create(OpCodes.Callvirt, invoke)
-        }) il.InsertBefore(first, instruction);
-        guard.Body.OptimizeMacros();
-        Console.WriteLine("  Added HTTP response observer for status and Retry-After handling");
-    }
-
     private static DefaultAssemblyResolver CreateResolver(params string[] searchDirs)
     {
         var resolver = new DefaultAssemblyResolver();
@@ -309,12 +282,15 @@ internal static class Program
         using var asm = AssemblyDefinition.ReadAssembly(inputPath, new ReaderParameters { AssemblyResolver = resolver });
         var module = asm.MainModule;
 
-        // Upgrade release-bootstrapped libraries as well as fresh vendor libraries.
-        if (module.GetType("AsusApi.StandaloneRuntime") is { } existingRuntime)
+        // Idempotency guard: if input AsusAPI.dll was already preprocessed (e.g. bootstrapped from GitHub Release), copy directly
+        if (module.GetType("AsusApi.StandaloneRuntime") != null)
         {
-            AddResponseObserver(module, existingRuntime);
+            Console.WriteLine("  Input AsusAPI.dll already contains AsusApi.StandaloneRuntime (idempotent skip).");
             AssertZeroCoreLibLeak(module, "AsusAPI.dll");
-            asm.Write(outputPath);
+            if (!string.Equals(Path.GetFullPath(inputPath), Path.GetFullPath(outputPath), StringComparison.OrdinalIgnoreCase))
+            {
+                File.Copy(inputPath, outputPath, overwrite: true);
+            }
             return;
         }
 
@@ -1031,7 +1007,6 @@ internal static class Program
             guardHttpMethod.Body.OptimizeMacros();
         }
         rt.Methods.Add(guardHttpMethod);
-        AddResponseObserver(module, rt);
 
         return rt;
     }
