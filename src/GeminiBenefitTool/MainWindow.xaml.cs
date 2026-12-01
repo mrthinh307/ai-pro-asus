@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -27,6 +28,9 @@ namespace GeminiBenefitTool
         private readonly DispatcherTimer _statusTimer;
         private System.Threading.CancellationTokenSource _snipeCts;
         private bool _isUiInitialized;
+        private bool _redeemInProgress;
+        private readonly RateLimitPolicy _rateLimit = new RateLimitPolicy();
+        private readonly Random _retryRandom = new Random();
 
         public MainWindow()
         {
@@ -36,6 +40,7 @@ namespace GeminiBenefitTool
             {
                 Interval = TimeSpan.FromSeconds(1)
             };
+            Closed += (_, _) => _snipeCts?.Cancel();
             _statusTimer.Tick += (_, _) => RefreshSessionAndTokenUi();
 
             Loaded += MainWindow_Loaded;
@@ -423,14 +428,14 @@ namespace GeminiBenefitTool
         {
             if (_snipeCts != null)
             {
+                AutoSnipeBtn.Content = "Stopping...";
+                AutoSnipeBtn.IsEnabled = false;
+                AppendLog("Stopping auto retry; any in-flight request must finish first.");
                 _snipeCts.Cancel();
-                _snipeCts = null;
-                AutoSnipeBtn.Content = "⚡ Auto retry (:05/:35)";
-                SetBusyState(false);
-                AppendLog("Auto retry stopped by user.");
                 return;
             }
 
+            if (_redeemInProgress) return;
             string cleanSn = (SnTextBox.Text ?? string.Empty).Trim().ToUpperInvariant();
             string cleanCn = (CnTextBox.Text ?? string.Empty).Trim().ToUpperInvariant();
             SnTextBox.Text = cleanSn;
@@ -447,70 +452,41 @@ namespace GeminiBenefitTool
                 return;
             }
 
-            _snipeCts = new System.Threading.CancellationTokenSource();
-            var ct = _snipeCts.Token;
+            using var loopCts = new CancellationTokenSource();
+            _snipeCts = loopCts;
+            var ct = loopCts.Token;
             AutoSnipeBtn.Content = "⏹ Stop retry";
-
-            AppendLog("Auto retry enabled: wait without requests outside :04:56-:06:15 / :34:56-:36:15 when no JWT is available; retry about every 4.2s while a 300s JWT is valid, using the signed-in account CusID...");
-
-            // Only fire immediately if we already hold a valid 300s JWT (avoid wasting a 429 hit outside the :05/:35 window!)
-            if (_currentSession != null && LocalSecureStore.LoadValidMemberToken(_currentSession.Ticket) != null)
-            {
-                bool done = await ExecuteRedeemCoreAsync(silentOn429: true);
-                if (done)
-                {
-                    _snipeCts = null;
-                    AutoSnipeBtn.Content = "⚡ Auto retry (:05/:35)";
-                    return;
-                }
-            }
+            SetBusyState(false);
+            AppendLog("Auto retry enabled. HTTP 429 respects Retry-After and 15-120s backoff with jitter. Business errors stop the loop.");
 
             try
             {
-                var rng = new Random();
                 while (!ct.IsCancellationRequested)
                 {
-                    // Check if we currently hold a live, non-expired 300s MemberToken JWT
+                    // Apply cooldown before selecting a token window, including after stop/start.
+                    await _rateLimit.WaitAsync(ct);
                     bool hasLiveJwt = _currentSession != null &&
                                       LocalSecureStore.LoadValidMemberToken(_currentSession.Ticket) != null;
-
-                    if (hasLiveJwt)
+                    if (!hasLiveJwt)
                     {
-                        // Proven optimal cadence from 06:07 live test: 4.2s single-mode interval pierces 429 cleanly without triggering per-IP "Too many requests"
-                        int sprintMs = 4000 + rng.Next(0, 600);
-                        AppendLog($"[Valid JWT] Retrying CommonRedeem in {sprintMs / 1000.0:F1}s...");
-                        await Task.Delay(sprintMs, ct);
-                    }
-                    else
-                    {
-                        // Strictly wait in 0-request silence outside :04:56~:06:15 and :34:56~:36:15 primary quota windows
                         DateTime now = DateTime.Now;
-                        DateTime nextSlot = ComputeNextMemberTokenWindow(now, rng);
-                        TimeSpan waitSpan = nextSlot - now;
-                        if (waitSpan.TotalMilliseconds > 0)
-                        {
-                            AppendLog($"[Waiting for token window] Requesting a new 300s JWT at {nextSlot:HH:mm:ss.fff} (waiting {waitSpan.TotalSeconds:F0}s without requests)...");
-                            await Task.Delay(waitSpan, ct);
-                        }
+                        DateTime nextSlot = ComputeNextMemberTokenWindow(now, _retryRandom);
+                        AppendLog($"[Waiting for token window] Next attempt at {nextSlot:HH:mm:ss}; no requests while waiting.");
+                        await Task.Delay(nextSlot - now, ct);
                     }
-
-                    if (ct.IsCancellationRequested) break;
-
-                    bool ok = await ExecuteRedeemCoreAsync(silentOn429: true);
-                    if (ok)
-                    {
-                        break;
-                    }
+                    ct.ThrowIfCancellationRequested();
+                    if (await ExecuteRedeemCoreAsync(silentOn429: true, cancellationToken: ct)) break;
                 }
             }
-            catch (TaskCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                // User cancelled
+                AppendLog("Auto retry stopped by user.");
             }
             finally
             {
                 _snipeCts = null;
                 AutoSnipeBtn.Content = "⚡ Auto retry (:05/:35)";
+                AutoSnipeBtn.IsEnabled = true;
                 SetBusyState(false);
             }
         }
@@ -542,8 +518,9 @@ namespace GeminiBenefitTool
             return baseHour.AddHours(1).AddMinutes(4).AddSeconds(56).AddMilliseconds(rng.Next(200, 1200));
         }
 
-        private async Task<bool> ExecuteRedeemCoreAsync(bool silentOn429)
+        private async Task<bool> ExecuteRedeemCoreAsync(bool silentOn429, CancellationToken cancellationToken = default)
         {
+            if (_redeemInProgress || (!silentOn429 && _snipeCts != null)) return true;
             bool startAutoSnipe = false;
             string cleanSn = (SnTextBox.Text ?? string.Empty).Trim().ToUpperInvariant();
             string cleanCn = (CnTextBox.Text ?? string.Empty).Trim().ToUpperInvariant();
@@ -553,29 +530,41 @@ namespace GeminiBenefitTool
             if (cleanSn.Length < 10)
             {
                 if (!silentOn429) MessageBox.Show(this, "Enter a valid device serial number (SN).", "Check Input", MessageBoxButton.OK, MessageBoxImage.Information);
-                return false;
+                return true;
             }
             if (string.IsNullOrWhiteSpace(cleanCn))
             {
                 if (!silentOn429) MessageBox.Show(this, "Enter the 4-character verification code (CN) from the device label.", "Check Input", MessageBoxButton.OK, MessageBoxImage.Information);
-                return false;
+                return true;
             }
             if (_currentSession == null || string.IsNullOrWhiteSpace(_currentSession.Ticket))
             {
                 if (!silentOn429) MessageBox.Show(this, "Sign in to your ASUS account in step 2 first.", "Sign-in Required", MessageBoxButton.OK, MessageBoxImage.Information);
-                return false;
+                return true;
             }
 
+            _redeemInProgress = true;
             SetBusyState(true);
             try
             {
+                if (_rateLimit.RetryAtUtc > DateTimeOffset.UtcNow)
+                {
+                    AppendLog($"[HTTP 429 cooldown] No requests before {_rateLimit.RetryAtUtc.ToLocalTime():HH:mm:ss}.");
+                    if (!silentOn429)
+                    {
+                        startAutoSnipe = true;
+                        return false;
+                    }
+                }
+                await _rateLimit.WaitAsync(cancellationToken);
                 string model = await ResolveDeviceModelAsync(cleanSn, ModelTextBox.Text);
                 if (string.IsNullOrWhiteSpace(model))
                 {
                     if (!silentOn429) MessageBox.Show(this, "Model not detected. Enter the model name manually in the Model field.", "Model Required", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return false;
+                    return true;
                 }
 
+                cancellationToken.ThrowIfCancellationRequested();
                 // Populate LoginData context: A/B live test at 06:07:08 vs 06:07:14 proved CusID MUST be session's own CusId
                 // (Passing productCusId causes immediate Result=99 and wastes rate-limit quota!)
                 var loginData = LoginData.GetInstance();
@@ -607,7 +596,7 @@ namespace GeminiBenefitTool
                         var mtJson = mtApi.GetData()?.ToString() ?? "Empty response";
                         AppendLog("MemberToken returned no valid token. Response: " + mtJson);
                         if (!silentOn429) MessageBox.Show(this, "No valid MemberToken received. The sign-in ticket may have expired; try signing in again.", "Token Request Failed", MessageBoxButton.OK, MessageBoxImage.Warning);
-                        return false;
+                        return true;
                     }
 
                     LocalSecureStore.SaveMemberToken(memberToken, _currentSession.Ticket, fallbackTtlSeconds: 285);
@@ -617,12 +606,14 @@ namespace GeminiBenefitTool
                     AppendLog($"MemberToken JWT received and encrypted on disk (expires at {expHint}).");
                 }
 
+                cancellationToken.ThrowIfCancellationRequested();
                 // Step B: Single-shot CommonRedeem with session's own CusID (zero wasted retries on Result=99)
                 string targetEventKey = string.IsNullOrWhiteSpace(_detectedEventKey) ? "Gemini_AI_Pro" : _detectedEventKey;
                 StandaloneRuntime.CachedMemberToken = memberToken;
 
                 AppendLog($"Submitting redemption request QueryCommonRedeem (Model={model}, SN={MaskSn(cleanSn)}, CN=****, Event={targetEventKey})...");
                 JObject redeemResp = await ApiUtils.QueryCommonRedeem(model, cleanSn, targetEventKey, cleanCn);
+                _rateLimit.Reset();
                 AppendLog("Decrypted raw server response: " + (redeemResp != null ? redeemResp.ToString(Newtonsoft.Json.Formatting.None) : "null"));
 
                 int result = redeemResp?["Result"]?.Value<int>() ?? -999;
@@ -658,42 +649,36 @@ namespace GeminiBenefitTool
                 {
                     string hint = MapRedeemResultHint(result);
                     AppendLog($"Redemption API returned Result={result} ({hint}) | Exception={errText}");
-                    startAutoSnipe = !silentOn429;
-                    return false; // Keep retrying even when Exception is empty or absent.
+                    AppendLog("Auto retry stopped: this is a business response, not an HTTP 429. Check the response before retrying manually.");
+                    return true;
                 }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (RateLimitException ex)
+            {
+                var delay = _rateLimit.RegisterLimit(DateTimeOffset.UtcNow, ex.RetryAtUtc, _retryRandom.Next(0, 3001));
+                AppendLog($"{ex.Message}. Waiting at least {delay.TotalSeconds:F1}s; next allowed request at {_rateLimit.RetryAtUtc.ToLocalTime():HH:mm:ss}.");
+                startAutoSnipe = !silentOn429;
+                return false;
             }
             catch (Exception ex)
             {
-                bool is429 = ex.Message != null && ex.Message.Contains("429");
-                if (is429)
-                {
-                    AppendLog("Gateway rate limit (single attempt, fast exit): " + ex.Message);
-                    if (!silentOn429)
-                    {
-                        MessageBox.Show(this,
-                            "The ASUS API gateway is currently rate limited (HTTP 429).\n\n" +
-                            "Click Auto retry (:05/:35) to wait without requests outside the :04:56-:06:15 and :34:56-:36:15 windows, then request a token and retry redemption automatically.",
-                            "HTTP 429 - Gateway Rate Limit",
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Warning);
-                    }
-                    return false;
-                }
-                else
-                {
-                    AppendLog("Redemption request failed: " + ex.Message);
-                    if (!silentOn429) MessageBox.Show(this, "Request failed:\n" + ex.Message, "Request Error", MessageBoxButton.OK, MessageBoxImage.Error);
-                    return false;
-                }
+                AppendLog("Redemption request failed; automatic retries stopped: " + ex.Message);
+                if (!silentOn429) MessageBox.Show(this, "Request failed:\n" + ex.Message, "Request Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                return true;
             }
             finally
             {
                 StandaloneRuntime.CachedMemberToken = string.Empty;
+                _redeemInProgress = false;
                 SetBusyState(false);
                 // Start only after cleanup; calling the toggle while running would stop it.
                 if (startAutoSnipe && _snipeCts == null)
                 {
-                    AppendLog("Redemption response logged Exception; enabling auto retry (:05/:35).");
+                    AppendLog("HTTP 429 cooldown active; enabling auto retry (:05/:35).");
                     AutoSnipeBtn_Click(this, new RoutedEventArgs());
                 }
             }
@@ -736,6 +721,14 @@ namespace GeminiBenefitTool
 
         private void SetBusyState(bool busy)
         {
+            busy = busy || _redeemInProgress || _snipeCts != null;
+            SnTextBox.IsEnabled = !busy;
+            CnTextBox.IsEnabled = !busy;
+            ModelTextBox.IsEnabled = !busy;
+            ManualSessionBtn.IsEnabled = !busy;
+            ManualSessionPanel.IsEnabled = !busy;
+            ClearTokenBtn.IsEnabled = !busy;
+            LogoutBtn.IsEnabled = !busy;
             CheckEligibilityBtn.IsEnabled = !busy;
             WebLoginBtn.IsEnabled = !busy;
             RedeemBtn.IsEnabled = !busy;

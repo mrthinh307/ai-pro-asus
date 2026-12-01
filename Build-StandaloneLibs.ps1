@@ -175,6 +175,12 @@ Write-Host "`n=== [Build 3/3] Compiling GeminiBenefitTool.exe & Packaging Portab
 dotnet build "$projRoot\src\GeminiBenefitTool\GeminiBenefitTool.csproj" -c Release
 if ($LASTEXITCODE -ne 0) { throw "WPF GeminiBenefitTool build failed: $LASTEXITCODE" }
 
+dotnet run --project "$projRoot\tests\RateLimitTests\RateLimitTests.csproj" -c Release
+if ($LASTEXITCODE -ne 0) { throw "HTTP rate-limit regression tests failed: $LASTEXITCODE" }
+
+powershell -NoProfile -STA -ExecutionPolicy Bypass -File "$projRoot\tests\Check-RetryLoop.ps1"
+if ($LASTEXITCODE -ne 0) { throw "Retry loop regression tests failed: $LASTEXITCODE" }
+
 $binDir = Join-Path $projRoot "src\GeminiBenefitTool\bin\Release\net48"
 Remove-Item "$distAppDir\_*" -Force -ErrorAction SilentlyContinue
 Get-ChildItem $binDir -File | Where-Object { $_.Extension -in @('.exe', '.dll', '.config') -and ($_.Name -notlike '_*') } | Copy-Item -Destination $distAppDir -Force

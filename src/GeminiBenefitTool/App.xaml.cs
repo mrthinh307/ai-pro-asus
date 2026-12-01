@@ -17,9 +17,28 @@ namespace GeminiBenefitTool
 {
     public partial class App : Application
     {
+        private System.Threading.Mutex _instanceMutex;
+
         protected override void OnStartup(StartupEventArgs e)
         {
+            bool diagnosticMode = e.Args.Any(a => string.Equals(a, "--selftest", StringComparison.OrdinalIgnoreCase) || string.Equals(a, "--rendershot", StringComparison.OrdinalIgnoreCase));
+            if (!diagnosticMode)
+            {
+                _instanceMutex = new System.Threading.Mutex(false, @"Local\AiProAsus.Desktop");
+                bool acquired;
+                try { acquired = _instanceMutex.WaitOne(0); }
+                catch (System.Threading.AbandonedMutexException) { acquired = true; }
+                if (!acquired)
+                {
+                    _instanceMutex.Dispose();
+                    _instanceMutex = null;
+                    MessageBox.Show("AI Pro ASUS is already running. Use the existing window to avoid duplicate requests.", "Already Running");
+                    Shutdown();
+                    return;
+                }
+            }
             RegisterAssemblyFallbackResolver();
+            StandaloneRuntime.ResponseObserver = RateLimitPolicy.InspectResponse;
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)3072;
 
             DispatcherUnhandledException += (_, exArgs) =>
@@ -70,6 +89,13 @@ namespace GeminiBenefitTool
                 File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "gui_crash.log"), ex.ToString());
                 throw;
             }
+        }
+
+        protected override void OnExit(ExitEventArgs e)
+        {
+            _instanceMutex?.ReleaseMutex();
+            _instanceMutex?.Dispose();
+            base.OnExit(e);
         }
 
         private static void RegisterAssemblyFallbackResolver()
