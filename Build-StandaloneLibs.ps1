@@ -4,27 +4,29 @@
     Works 100% out-of-the-box on any clean git clone without hardcoded machine paths.
 #>
 param(
-    [string]$ReleaseBootstrapUrl = "https://github.com/orval66666-source/myasus-gemini-benefit-tool/releases/download/v1.0.0/GeminiBenefitTool_Portable_x64.zip",
+    [string]$ReleaseBootstrapUrl = "https://github.com/mrthinh307/ai-pro-asus/releases/download/v1.0.0/GeminiBenefitTool_Portable_x64.zip",
     [switch]$ForceReleaseBootstrap
 )
 
 $ErrorActionPreference = 'Stop'
 [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
-Get-Process -Name 'GeminiBenefitTool' -ErrorAction SilentlyContinue | Stop-Process -Force
 
 # ---------------------------------------------------------------------------
 # Step 0: Zero-Environment SDK Auto-Install (if machine has no .NET SDK / NetFX 4.8 DevPack)
 # ---------------------------------------------------------------------------
-if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
+$installedSdks = if (Get-Command dotnet -ErrorAction SilentlyContinue) { dotnet --list-sdks }
+if (-not ($installedSdks -match '^(8|9|[1-9][0-9])\.')) {
     Write-Host "=== [Env 1/2] Installing Microsoft .NET 8 SDK via winget ===" -ForegroundColor Yellow
     winget install --id Microsoft.DotNet.SDK.8 -e --accept-source-agreements --accept-package-agreements
+    if ($LASTEXITCODE -ne 0) { throw "Failed to install .NET SDK 8." }
     $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
 }
 
 $net48Ref = "C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8\mscorlib.dll"
 if (-not (Test-Path $net48Ref)) {
     Write-Host "=== [Env 2/2] Installing .NET Framework 4.8 Developer Pack via winget ===" -ForegroundColor Yellow
-    winget install --id Microsoft.DotNet.Framework.DeveloperPack_4 -e --accept-source-agreements --accept-package-agreements
+    winget install --id Microsoft.DotNet.Framework.DeveloperPack_4 -e --version 4.8 --force --accept-source-agreements --accept-package-agreements
+    if ($LASTEXITCODE -ne 0) { throw "Failed to install .NET Framework 4.8 Developer Pack." }
 }
 
 $projRoot   = $PSScriptRoot
@@ -177,7 +179,7 @@ $binDir = Join-Path $projRoot "src\GeminiBenefitTool\bin\Release\net48"
 Remove-Item "$distAppDir\_*" -Force -ErrorAction SilentlyContinue
 Get-ChildItem $binDir -File | Where-Object { $_.Extension -in @('.exe', '.dll', '.config') -and ($_.Name -notlike '_*') } | Copy-Item -Destination $distAppDir -Force
 
-$p = Start-Process -FilePath "$distAppDir\GeminiBenefitTool.exe" -ArgumentList '--selftest' -WorkingDirectory $distAppDir -Wait -PassThru -NoNewWindow
+$p = Start-Process -FilePath "$distAppDir\GeminiBenefitTool.exe" -ArgumentList '--selftest' -WorkingDirectory $distAppDir -Wait -PassThru -WindowStyle Hidden
 if ($p.ExitCode -ne 0) { throw "Self-test failed with exit code $($p.ExitCode)" }
 Write-Host "SELFTEST_STATUS=PASS (ExitCode=0)" -ForegroundColor Green
 
@@ -186,6 +188,8 @@ $stageZip = Join-Path $projRoot "scratch_zip_stage"
 if (Test-Path $stageZip) { Remove-Item -Recurse -Force $stageZip }
 New-Item -ItemType Directory -Force -Path $stageZip | Out-Null
 Get-ChildItem $binDir -File | Where-Object { $_.Extension -in @('.exe', '.dll', '.config') -and ($_.Name -notlike '_*') } | Copy-Item -Destination $stageZip -Force
+
+Copy-Item -LiteralPath (Join-Path $projRoot "README.md"), (Join-Path $projRoot "LICENSE") -Destination $stageZip -Force
 
 $zipOut = Join-Path $projRoot "dist\GeminiBenefitTool_Portable_x64.zip"
 if (Test-Path $zipOut) { Remove-Item -Force $zipOut }

@@ -36,12 +36,13 @@ namespace GeminiBenefitTool
             try
             {
                 _handledCallback = false;
-                StatusText.Text = "正在初始化 Edge WebView2 运行环境...";
+                StatusText.Text = "Initializing Microsoft Edge WebView2...";
 
                 string profileDir = Path.Combine(StandaloneRuntime.GetDataDir(), "webview2_profile");
                 Directory.CreateDirectory(profileDir);
 
-                var env = await CoreWebView2Environment.CreateAsync(null, profileDir);
+                var env = await CoreWebView2Environment.CreateAsync(null, profileDir,
+                    new CoreWebView2EnvironmentOptions { Language = "en-US" });
                 await LoginWebView.EnsureCoreWebView2Async(env);
 
                 LoginWebView.CoreWebView2.NavigationStarting -= CoreWebView2_NavigationStarting;
@@ -51,10 +52,10 @@ namespace GeminiBenefitTool
             }
             catch (Exception ex)
             {
-                StatusText.Text = "WebView2 初始化失败: " + ex.Message;
+                StatusText.Text = "WebView2 initialization failed: " + ex.Message;
                 MessageBox.Show(this,
-                    "无法初始化 Microsoft Edge WebView2 运行时：\n" + ex.Message,
-                    "WebView2 错误",
+                    "Unable to initialize the Microsoft Edge WebView2 runtime:\n" + ex.Message,
+                    "WebView2 Error",
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
             }
@@ -64,8 +65,8 @@ namespace GeminiBenefitTool
         {
             if (LoginWebView.CoreWebView2 == null) return;
 
-            string langTwo = RegionCode.CurrentRegion?.LangTWO;
-            if (string.IsNullOrWhiteSpace(langTwo)) langTwo = "jp";
+            // Keep the login page in English independently of the API gateway region.
+            string langTwo = "us";
 
             string formBody = "site=" + langTwo +
                               "&login_panel=simply&AppID=app0000001&ReturnURL=" + CallbackPrefix;
@@ -77,7 +78,7 @@ namespace GeminiBenefitTool
                 new MemoryStream(postBytes),
                 "Content-Type: application/x-www-form-urlencoded");
 
-            StatusText.Text = "请在下方页面登录您的华硕官方账号...";
+            StatusText.Text = "Sign in to your ASUS account below...";
             LoginWebView.CoreWebView2.NavigateWithWebResourceRequest(req);
         }
 
@@ -90,7 +91,7 @@ namespace GeminiBenefitTool
 
             e.Cancel = true;
             _handledCallback = true;
-            StatusText.Text = "检测到登录回调，正在读取票据并同步账户资料...";
+            StatusText.Text = "Sign-in callback received. Reading the ticket and syncing your profile...";
 
             try
             {
@@ -109,7 +110,7 @@ namespace GeminiBenefitTool
                 if (string.IsNullOrEmpty(ticket))
                 {
                     _handledCallback = false;
-                    StatusText.Text = "未能在回调中提取到有效登录票据，请点击刷新重试。";
+                    StatusText.Text = "No valid sign-in ticket found. Refresh the page and try again.";
                     return;
                 }
 
@@ -130,7 +131,7 @@ namespace GeminiBenefitTool
                 catch (Exception udEx)
                 {
                     // Even if user profile lookup has transient network issue, preserve valid ticket
-                    StatusText.Text = "票据已获取（资料接口稍后同步）: " + udEx.Message;
+                    StatusText.Text = "Ticket received (profile sync pending): " + udEx.Message;
                 }
 
                 CompletedSession = new SavedSsoSession
@@ -160,7 +161,7 @@ namespace GeminiBenefitTool
             catch (Exception ex)
             {
                 _handledCallback = false;
-                StatusText.Text = "回调处理失败: " + ex.Message;
+                StatusText.Text = "Sign-in callback failed: " + ex.Message;
             }
         }
 
